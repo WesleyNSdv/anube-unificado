@@ -1,21 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "expo-router";
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { ThemeToggle } from "@/components/theme-toggle";
+import { AppPalette, type ThemeMode } from "@/constants/theme";
+import { useAppTheme } from "@/hooks/use-app-theme";
 import { carregarProdutos, enviarPedido, type Produto } from "@/lib/menu";
 
 export default function HomeScreen() {
   const { width } = useWindowDimensions();
+  const { mode } = useAppTheme();
+  const palette = AppPalette[mode];
+  const styles = useMemo(() => createStyles(mode), [mode]);
 
   const [categoriaSelecionada, setCategoriaSelecionada] = useState("Todos");
+  const [busca, setBusca] = useState("");
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [carregandoProdutos, setCarregandoProdutos] = useState(true);
   const [erroCardapio, setErroCardapio] = useState<string | null>(null);
@@ -56,12 +65,20 @@ export default function HomeScreen() {
     ...new Set(produtos.map((produto) => produto.categoria)),
   ];
 
-  const produtosFiltrados =
-    categoriaSelecionada === "Todos"
-      ? produtos
-      : produtos.filter(
-          (produto) => produto.categoria === categoriaSelecionada,
-        );
+  const produtosFiltrados = produtos.filter((produto) => {
+    const correspondeCategoria =
+      categoriaSelecionada === "Todos" ||
+      produto.categoria === categoriaSelecionada;
+
+    const textoBusca = busca.trim().toLocaleLowerCase("pt-BR");
+
+    const correspondeBusca =
+      textoBusca === "" ||
+      produto.nome.toLocaleLowerCase("pt-BR").includes(textoBusca) ||
+      produto.categoria.toLocaleLowerCase("pt-BR").includes(textoBusca);
+
+    return correspondeCategoria && correspondeBusca;
+  });
 
   const quantidadeTotal = Object.values(carrinho).reduce(
     (total, quantidade) => total + quantidade,
@@ -155,6 +172,17 @@ export default function HomeScreen() {
           </View>
         </View>
 
+        <View style={styles.topActions}>
+          <Link href="/pedidos" asChild>
+            <Pressable style={styles.ordersLink}>
+              <Text style={styles.ordersLinkText}>
+                📋 Ver e gerenciar pedidos
+              </Text>
+            </Pressable>
+          </Link>
+          <ThemeToggle />
+        </View>
+
         {/* BANNER */}
         <View style={styles.hero}>
           <View style={styles.heroContent}>
@@ -196,6 +224,13 @@ export default function HomeScreen() {
             <Text style={styles.sectionSubtitle}>
               Confira nossas opções de hoje!
             </Text>
+            <TextInput
+              value={busca}
+              onChangeText={setBusca}
+              placeholder="🔎 Buscar produto..."
+              placeholderTextColor={palette.mutedText}
+              style={styles.searchInput}
+            />
           </View>
 
           <Text style={styles.menuIcon}>🍽️</Text>
@@ -232,7 +267,7 @@ export default function HomeScreen() {
         {/* PRODUTOS */}
         {carregandoProdutos && (
           <View style={styles.menuFeedback}>
-            <ActivityIndicator color="#253B32" />
+            <ActivityIndicator color={palette.successText} />
             <Text style={styles.menuFeedbackText}>Carregando cardápio...</Text>
           </View>
         )}
@@ -401,10 +436,13 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(mode: ThemeMode) {
+  const palette = AppPalette[mode];
+
+  return StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#F7F8FA",
+    backgroundColor: palette.background,
   },
 
   container: {
@@ -423,6 +461,29 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
 
+  topActions: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    marginBottom: 18,
+  },
+
+  ordersLink: {
+    alignSelf: "flex-start",
+    backgroundColor: palette.successSurface,
+    borderRadius: 12,
+    marginBottom: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+
+  ordersLinkText: {
+    color: palette.successText,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+
   logoContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -436,7 +497,7 @@ const styles = StyleSheet.create({
   logoTitle: {
     fontSize: 21,
     fontWeight: "900",
-    color: "#202938",
+    color: palette.text,
   },
 
   logoSubtitle: {
@@ -449,7 +510,7 @@ const styles = StyleSheet.create({
   status: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#E5F7EC",
+    backgroundColor: palette.successSurface,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 20,
@@ -464,7 +525,7 @@ const styles = StyleSheet.create({
   },
 
   statusText: {
-    color: "#168447",
+    color: palette.successText,
     fontSize: 12,
     fontWeight: "bold",
   },
@@ -552,13 +613,26 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 25,
     fontWeight: "900",
-    color: "#202938",
+    color: palette.text,
   },
 
   sectionSubtitle: {
     fontSize: 13,
-    color: "#89919C",
+    color: palette.mutedText,
     marginTop: 5,
+  },
+
+  searchInput: {
+    backgroundColor: palette.input,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginTop: 12,
+    width: 280,
+    color: palette.text,
+    fontSize: 13,
   },
 
   menuIcon: {
@@ -573,10 +647,10 @@ const styles = StyleSheet.create({
   category: {
     paddingHorizontal: 20,
     paddingVertical: 11,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: palette.surface,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: "#E9EBEF",
+    borderColor: palette.border,
   },
 
   categoryActive: {
@@ -585,7 +659,7 @@ const styles = StyleSheet.create({
   },
 
   categoryText: {
-    color: "#5C6673",
+    color: palette.mutedText,
     fontWeight: "bold",
     fontSize: 12,
   },
@@ -609,7 +683,7 @@ const styles = StyleSheet.create({
   },
 
   menuFeedbackText: {
-    color: "#89919C",
+    color: palette.mutedText,
     fontSize: 13,
     textAlign: "center",
     paddingVertical: 12,
@@ -629,7 +703,7 @@ const styles = StyleSheet.create({
   },
 
   retryText: {
-    color: "#253B32",
+    color: palette.text,
     fontWeight: "bold",
     fontSize: 13,
   },
@@ -642,15 +716,15 @@ const styles = StyleSheet.create({
   },
 
   productCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: palette.surface,
     borderRadius: 17,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "#ECEEF1",
+    borderColor: palette.border,
   },
 
   productImage: {
-    backgroundColor: "#F1F3ED",
+    backgroundColor: palette.subtleSurface,
     height: 125,
     justifyContent: "center",
     alignItems: "center",
@@ -674,12 +748,12 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 15,
     fontWeight: "900",
-    color: "#253040",
+    color: palette.text,
     marginTop: 6,
   },
 
   productDescription: {
-    color: "#89919C",
+    color: palette.mutedText,
     fontSize: 11,
     marginTop: 5,
     minHeight: 28,
@@ -693,7 +767,7 @@ const styles = StyleSheet.create({
   },
 
   productPrice: {
-    color: "#253B32",
+    color: palette.text,
     fontSize: 13,
     fontWeight: "900",
   },
@@ -725,12 +799,12 @@ const styles = StyleSheet.create({
   },
 
   cart: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: palette.surface,
     borderRadius: 20,
     padding: 20,
     marginTop: 35,
     borderWidth: 1,
-    borderColor: "#ECEEF1",
+    borderColor: palette.border,
   },
 
   cartHeader: {
@@ -743,18 +817,18 @@ const styles = StyleSheet.create({
   cartTitle: {
     fontSize: 22,
     fontWeight: "900",
-    color: "#253040",
+    color: palette.text,
   },
 
   cartBadge: {
-    backgroundColor: "#E5F7EC",
+    backgroundColor: palette.successSurface,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
 
   cartBadgeText: {
-    color: "#168447",
+    color: palette.successText,
     fontSize: 12,
     fontWeight: "bold",
   },
@@ -769,14 +843,14 @@ const styles = StyleSheet.create({
   },
 
   emptyCartTitle: {
-    color: "#253040",
+    color: palette.text,
     fontWeight: "bold",
     fontSize: 16,
     marginTop: 10,
   },
 
   emptyCartDescription: {
-    color: "#89919C",
+    color: palette.mutedText,
     fontSize: 12,
     marginTop: 6,
     textAlign: "center",
@@ -787,7 +861,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 13,
     borderBottomWidth: 1,
-    borderBottomColor: "#ECEEF1",
+    borderBottomColor: palette.border,
     gap: 12,
   },
 
@@ -801,7 +875,7 @@ const styles = StyleSheet.create({
 
   cartItemName: {
     fontWeight: "bold",
-    color: "#253040",
+    color: palette.text,
     fontSize: 14,
   },
 
@@ -821,7 +895,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 9,
-    backgroundColor: "#F1F3F5",
+    backgroundColor: palette.subtleSurface,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -829,13 +903,13 @@ const styles = StyleSheet.create({
   quantityButtonText: {
     fontSize: 20,
     fontWeight: "bold",
-    color: "#253040",
+    color: palette.text,
   },
 
   quantityNumber: {
     fontWeight: "bold",
     fontSize: 15,
-    color: "#253040",
+    color: palette.text,
   },
 
   totalContainer: {
@@ -845,11 +919,11 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 15,
     borderTopWidth: 1,
-    borderTopColor: "#ECEEF1",
+    borderTopColor: palette.border,
   },
 
   totalLabel: {
-    color: "#253040",
+    color: palette.text,
     fontWeight: "bold",
     fontSize: 15,
   },
@@ -880,7 +954,7 @@ const styles = StyleSheet.create({
 
   footer: {
     borderTopWidth: 1,
-    borderTopColor: "#E7E9EC",
+    borderTopColor: palette.border,
     marginTop: 35,
     paddingTop: 20,
     flexDirection: "row",
@@ -890,7 +964,8 @@ const styles = StyleSheet.create({
   },
 
   footerText: {
-    color: "#9AA1AA",
+    color: palette.mutedText,
     fontSize: 11,
   },
-});
+  });
+}

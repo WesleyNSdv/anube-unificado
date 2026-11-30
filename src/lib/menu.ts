@@ -1,3 +1,4 @@
+import { criarPedidoLocal, salvarProduto } from "@/database/database";
 import { getSupabaseClient } from "./supabase";
 
 export type Produto = {
@@ -47,7 +48,7 @@ export async function carregarProdutos(): Promise<Produto[]> {
     throw new Error(`Não foi possível carregar o cardápio: ${error.message}`);
   }
 
-  return data.map((row) => {
+  const produtos: Produto[] = data.map((row) => {
     if (row.nome === null) {
       throw new Error(`O produto ${row.id} está sem nome no Supabase.`);
     }
@@ -63,6 +64,18 @@ export async function carregarProdutos(): Promise<Produto[]> {
       disponivel: row.disponivel === true,
     };
   });
+
+  for (const produto of produtos) {
+    salvarProduto({
+      id: produto.id,
+      nome: produto.nome,
+      descricao: produto.descricao,
+      categoria: produto.categoria,
+      disponivel: produto.disponivel,
+    });
+  }
+
+  return produtos;
 }
 
 export async function enviarPedido(itens: ItemPedidoInput[]): Promise<number> {
@@ -73,6 +86,13 @@ export async function enviarPedido(itens: ItemPedidoInput[]): Promise<number> {
   if (error) {
     throw new Error(`Não foi possível enviar o pedido: ${error.message}`);
   }
+
+  // Também registra o pedido no SQLite local.
+  const pedidoLocalId = criarPedidoLocal(itens);
+
+  console.log(
+    `Pedido enviado para o Supabase. ID remoto: ${data}. ID local: ${pedidoLocalId}`,
+  );
 
   return data;
 }
