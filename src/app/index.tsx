@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,47 +10,51 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const categorias = ["Todos", "Salgados", "Lanches", "Bebidas", "Doces"];
-
-const produtos = [
-  {
-    id: 1,
-    nome: "Coxinha de frango",
-    descricao: "Coxinha crocante e saborosa",
-    emoji: "🥟",
-    categoria: "Salgados",
-  },
-  {
-    id: 2,
-    nome: "X-Burguer",
-    descricao: "Hambúrguer com queijo",
-    emoji: "🍔",
-    categoria: "Lanches",
-  },
-  {
-    id: 3,
-    nome: "Suco natural",
-    descricao: "Suco gelado de laranja",
-    emoji: "🧃",
-    categoria: "Bebidas",
-  },
-  {
-    id: 4,
-    nome: "Brigadeiro",
-    descricao: "Brigadeiro tradicional",
-    emoji: "🍫",
-    categoria: "Doces",
-  },
-];
+import { carregarProdutos, enviarPedido, type Produto } from "@/lib/menu";
 
 export default function HomeScreen() {
   const { width } = useWindowDimensions();
 
   const [categoriaSelecionada, setCategoriaSelecionada] = useState("Todos");
-
+  const [produtos, setProdutos] = useState<Produto[]>([]);
+  const [carregandoProdutos, setCarregandoProdutos] = useState(true);
+  const [erroCardapio, setErroCardapio] = useState<string | null>(null);
+  const [tentativaCarregamento, setTentativaCarregamento] = useState(0);
   const [carrinho, setCarrinho] = useState<Record<number, number>>({});
+  const [enviandoPedido, setEnviandoPedido] = useState(false);
+  const [erroPedido, setErroPedido] = useState<string | null>(null);
+  const [pedidoConfirmado, setPedidoConfirmado] = useState<string | null>(null);
+
+  useEffect(() => {
+    let ativo = true;
+
+    carregarProdutos()
+      .then((dados) => {
+        if (ativo) setProdutos(dados);
+      })
+      .catch((erro: unknown) => {
+        if (ativo) {
+          setErroCardapio(
+            erro instanceof Error
+              ? erro.message
+              : "Não foi possível carregar o cardápio.",
+          );
+        }
+      })
+      .finally(() => {
+        if (ativo) setCarregandoProdutos(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [tentativaCarregamento]);
 
   const cardWidth = width > 900 ? "23%" : width > 600 ? "31%" : "47%";
+  const categorias = [
+    "Todos",
+    ...new Set(produtos.map((produto) => produto.categoria)),
+  ];
 
   const produtosFiltrados =
     categoriaSelecionada === "Todos"
@@ -64,6 +69,12 @@ export default function HomeScreen() {
   );
 
   function adicionarProduto(id: number) {
+    if (!produtos.some((produto) => produto.id === id && produto.disponivel)) {
+      return;
+    }
+
+    setErroPedido(null);
+    setPedidoConfirmado(null);
     setCarrinho((anterior) => ({
       ...anterior,
       [id]: (anterior[id] || 0) + 1,
@@ -71,6 +82,8 @@ export default function HomeScreen() {
   }
 
   function removerProduto(id: number) {
+    setErroPedido(null);
+    setPedidoConfirmado(null);
     setCarrinho((anterior) => {
       const novo = { ...anterior };
       const quantidade = novo[id] || 0;
@@ -83,6 +96,41 @@ export default function HomeScreen() {
 
       return novo;
     });
+  }
+
+  async function finalizarPedido() {
+    if (enviandoPedido || quantidadeTotal === 0) return;
+
+    setEnviandoPedido(true);
+    setErroPedido(null);
+    setPedidoConfirmado(null);
+
+    const itens = produtos
+      .filter((produto) => (carrinho[produto.id] || 0) > 0)
+      .map((produto) => ({
+        produto_id: produto.id,
+        quantidade: carrinho[produto.id],
+      }));
+
+    try {
+      const pedidoId = await enviarPedido(itens);
+      setCarrinho({});
+      setPedidoConfirmado(`Pedido #${pedidoId} enviado com sucesso.`);
+    } catch (erro) {
+      setErroPedido(
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível enviar o pedido. Tente novamente.",
+      );
+    } finally {
+      setEnviandoPedido(false);
+    }
+  }
+
+  function tentarCarregarCardapioNovamente() {
+    setCarregandoProdutos(true);
+    setErroCardapio(null);
+    setTentativaCarregamento((tentativa) => tentativa + 1);
   }
 
   return (
@@ -182,51 +230,79 @@ export default function HomeScreen() {
         </ScrollView>
 
         {/* PRODUTOS */}
-        <View style={styles.products}>
-          {produtosFiltrados.map((produto) => (
-            <View
-              key={produto.id}
-              style={[styles.productCard, { width: cardWidth }]}
-            >
-              <View style={styles.productImage}>
-                <Text style={styles.productEmoji}>{produto.emoji}</Text>
-              </View>
+        {carregandoProdutos && (
+          <View style={styles.menuFeedback}>
+            <ActivityIndicator color="#253B32" />
+            <Text style={styles.menuFeedbackText}>Carregando cardápio...</Text>
+          </View>
+        )}
 
-              <View style={styles.productInfo}>
-                <Text style={styles.productCategory}>
-                  {produto.categoria.toUpperCase()}
-                </Text>
+        {erroCardapio && (
+          <View style={styles.menuError}>
+            <Text style={styles.menuErrorText}>{erroCardapio}</Text>
+            <Pressable onPress={tentarCarregarCardapioNovamente}>
+              <Text style={styles.retryText}>Tentar novamente</Text>
+            </Pressable>
+          </View>
+        )}
 
-                <Text style={styles.productName}>{produto.nome}</Text>
+        {!carregandoProdutos && !erroCardapio && produtos.length === 0 && (
+          <Text style={styles.menuFeedbackText}>
+            Nenhum produto disponível no cardápio.
+          </Text>
+        )}
 
-                <Text style={styles.productDescription}>
-                  {produto.descricao}
-                </Text>
+        {!carregandoProdutos && produtosFiltrados.length > 0 && (
+          <View style={styles.products}>
+            {produtosFiltrados.map((produto) => (
+              <View
+                key={produto.id}
+                style={[styles.productCard, { width: cardWidth }]}
+              >
+                <View style={styles.productImage}>
+                  <Text style={styles.productEmoji}>{produto.emoji}</Text>
+                </View>
 
-                <View style={styles.productFooter}>
-                  <View>
-                    <Text style={styles.productPrice}>
-                      Disponível gratuitamente
-                    </Text>
+                <View style={styles.productInfo}>
+                  <Text style={styles.productCategory}>
+                    {produto.categoria.toUpperCase()}
+                  </Text>
 
-                    {(carrinho[produto.id] || 0) > 0 && (
-                      <Text style={styles.quantityText}>
-                        No pedido: {carrinho[produto.id]}
+                  <Text style={styles.productName}>{produto.nome}</Text>
+
+                  <Text style={styles.productDescription}>
+                    {produto.descricao}
+                  </Text>
+
+                  <View style={styles.productFooter}>
+                    <View>
+                      <Text style={styles.productPrice}>
+                        {produto.disponivel ? "Disponível" : "Indisponível"}
                       </Text>
-                    )}
-                  </View>
 
-                  <Pressable
-                    style={styles.addButton}
-                    onPress={() => adicionarProduto(produto.id)}
-                  >
-                    <Text style={styles.addButtonText}>+</Text>
-                  </Pressable>
+                      {(carrinho[produto.id] || 0) > 0 && (
+                        <Text style={styles.quantityText}>
+                          No pedido: {carrinho[produto.id]}
+                        </Text>
+                      )}
+                    </View>
+
+                    <Pressable
+                      disabled={!produto.disponivel}
+                      style={[
+                        styles.addButton,
+                        !produto.disponivel && styles.addButtonDisabled,
+                      ]}
+                      onPress={() => adicionarProduto(produto.id)}
+                    >
+                      <Text style={styles.addButtonText}>+</Text>
+                    </Pressable>
+                  </View>
                 </View>
               </View>
-            </View>
-          ))}
-        </View>
+            ))}
+          </View>
+        )}
 
         {/* CARRINHO */}
         <View style={styles.cart}>
@@ -297,15 +373,21 @@ export default function HomeScreen() {
           <Pressable
             style={[
               styles.checkoutButton,
-              quantidadeTotal === 0 && styles.checkoutDisabled,
+              (quantidadeTotal === 0 || enviandoPedido) &&
+                styles.checkoutDisabled,
             ]}
-            disabled={quantidadeTotal === 0}
-            onPress={() => {
-              // A finalização será desenvolvida na próxima etapa.
-            }}
+            disabled={quantidadeTotal === 0 || enviandoPedido}
+            onPress={() => void finalizarPedido()}
           >
-            <Text style={styles.checkoutButtonText}>CONTINUAR PEDIDO →</Text>
+            <Text style={styles.checkoutButtonText}>
+              {enviandoPedido ? "ENVIANDO PEDIDO..." : "ENVIAR PEDIDO →"}
+            </Text>
           </Pressable>
+
+          {erroPedido && <Text style={styles.menuErrorText}>{erroPedido}</Text>}
+          {pedidoConfirmado && (
+            <Text style={styles.orderSuccessText}>{pedidoConfirmado}</Text>
+          )}
         </View>
 
         {/* RODAPÉ */}
@@ -519,6 +601,46 @@ const styles = StyleSheet.create({
     gap: 14,
   },
 
+  menuFeedback: {
+    width: "100%",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 28,
+  },
+
+  menuFeedbackText: {
+    color: "#89919C",
+    fontSize: 13,
+    textAlign: "center",
+    paddingVertical: 12,
+  },
+
+  menuError: {
+    width: "100%",
+    backgroundColor: "#FFF1F0",
+    borderRadius: 12,
+    padding: 14,
+    gap: 8,
+  },
+
+  menuErrorText: {
+    color: "#A83228",
+    fontSize: 13,
+  },
+
+  retryText: {
+    color: "#253B32",
+    fontWeight: "bold",
+    fontSize: 13,
+  },
+
+  orderSuccessText: {
+    color: "#168447",
+    fontWeight: "bold",
+    marginTop: 12,
+    textAlign: "center",
+  },
+
   productCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 17,
@@ -590,6 +712,10 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: "center",
     alignItems: "center",
+  },
+
+  addButtonDisabled: {
+    backgroundColor: "#A8B0AA",
   },
 
   addButtonText: {

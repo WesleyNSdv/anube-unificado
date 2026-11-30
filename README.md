@@ -54,3 +54,14 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Integração com Supabase
+
+O cliente está em `src/lib/supabase.ts`. O cardápio lê a tabela `Produtos`, e o envio do carrinho chama a função `public.criar_pedido`, que valida disponibilidade e quantidades e grava o pedido e seus itens em uma transação.
+
+1. Copie `.env.example` para `.env.local`.
+2. No painel do Supabase, abra **Connect** e copie a URL do projeto e a chave **publishable** (`sb_publishable_...`) para `.env.local`.
+3. Execute `supabase/migrations/20261130021500_integrate_public_orders.sql` no SQL Editor do projeto Supabase.
+4. Reinicie o Expo para carregar as variáveis.
+
+As variáveis `EXPO_PUBLIC_` são incluídas no app. Use somente uma chave publicável; nunca coloque uma chave `sb_secret_...` ou `service_role` no aplicativo. A função permite pedidos sem login, valida os produtos e não concede acesso direto de leitura ou edição às tabelas de pedidos.
