@@ -17,6 +17,13 @@ import { AppPalette, type ThemeMode } from "@/constants/theme";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { carregarProdutos, enviarPedido, type Produto } from "@/lib/menu";
 
+const emojisPorCategoria: Record<string, string> = {
+  Todos: "🍽️",
+  Frutas: "🍎",
+  Bebidas: "🥤",
+  Refeições: "🍛",
+};
+
 export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const { mode } = useAppTheme();
@@ -257,7 +264,7 @@ export default function HomeScreen() {
                     selecionada && styles.categoryTextActive,
                   ]}
                 >
-                  {categoria}
+                  {emojisPorCategoria[categoria] ?? "🍽️"} {categoria}
                 </Text>
               </Pressable>
             );

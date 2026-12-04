@@ -59,9 +59,13 @@ Join our community of developers creating universal apps.
 
 O cliente está em `src/lib/supabase.ts`. O cardápio lê a tabela `Produtos`, e o envio do carrinho chama a função `public.criar_pedido`, que valida disponibilidade e quantidades e grava o pedido e seus itens em uma transação.
 
+Produtos ausentes da tabela `Produtos` aparecem provisoriamente como disponíveis no cardápio. Recarregue o app após cadastrá-los no Supabase para usar os IDs reais do banco nos pedidos.
+
 1. Copie `.env.example` para `.env.local`.
 2. No painel do Supabase, abra **Connect** e copie a URL do projeto e a chave **publishable** (`sb_publishable_...`) para `.env.local`.
-3. Execute `supabase/migrations/20261130021500_integrate_public_orders.sql` no SQL Editor do projeto Supabase.
+3. Execute no SQL Editor do projeto Supabase, nesta ordem:
+   - `supabase/migrations/20261130021500_integrate_public_orders.sql`
+   - `supabase/migrations/20261204134400_seed_cantina_menu.sql`
 4. Reinicie o Expo para carregar as variáveis.
 
 As variáveis `EXPO_PUBLIC_` são incluídas no app. Use somente uma chave publicável; nunca coloque uma chave `sb_secret_...` ou `service_role` no aplicativo. A função permite pedidos sem login, valida os produtos e não concede acesso direto de leitura ou edição às tabelas de pedidos.
