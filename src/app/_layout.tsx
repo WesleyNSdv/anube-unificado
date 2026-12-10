@@ -1,45 +1,43 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
-import { useEffect } from 'react';
+import type { PropsWithChildren } from 'react';
 
-import { inicializarBanco, sincronizarProdutos } from '@/database/banco';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { CarrinhoProvider } from '@/context/CarrinhoContext';
+import { AppThemeProvider, useAppTheme } from '@/hooks/use-app-theme';
+
+// O banco SQLite local é criado ao importar '@/database/database'
+// (feito pelo AppThemeProvider), e o cardápio é gravado nele ao carregar.
 
 SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
-  useEffect(() => {
-    async function prepararBanco() {
-      try {
-        await inicializarBanco();
-        await sincronizarProdutos();
-        console.log('Banco de dados inicializado com sucesso!');
-      } catch (error) {
-        console.error('Erro ao inicializar banco:', error);
-      }
-    }
-
-    prepararBanco();
-  }, []);
+function NavigationTheme({ children }: PropsWithChildren) {
+  const { mode } = useAppTheme();
 
   return (
-    <CarrinhoProvider>
-      <ThemeProvider
-        value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}
-      >
-        <AnimatedSplashOverlay />
+    <ThemeProvider value={mode === 'dark' ? DarkTheme : DefaultTheme}>
+      {children}
+    </ThemeProvider>
+  );
+}
 
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="carrinho" />
-          <Stack.Screen name="pedido-confirmado" />
-          <Stack.Screen name="pedidos" />
-        </Stack>
-      </ThemeProvider>
-    </CarrinhoProvider>
+export default function RootLayout() {
+  return (
+    <AppThemeProvider>
+      <CarrinhoProvider>
+        <NavigationTheme>
+          <AnimatedSplashOverlay />
+
+          <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="carrinho" />
+            <Stack.Screen name="pedido-confirmado" />
+            <Stack.Screen name="pedidos" />
+            <Stack.Screen name="relatorio" />
+            <Stack.Screen name="join" />
+          </Stack>
+        </NavigationTheme>
+      </CarrinhoProvider>
+    </AppThemeProvider>
   );
 }

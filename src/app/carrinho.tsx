@@ -12,10 +12,12 @@ import {
 
 import { router } from "expo-router";
 import { useCarrinho } from "../context/CarrinhoContext";
-import { criarPedido } from "@/database/banco";
+import { enviarPedido } from "@/lib/menu";
 
 export default function Carrinho() {
     const [confirmarLimpeza, setConfirmarLimpeza] = React.useState(false);
+  const [enviando, setEnviando] = React.useState(false);
+  const [erroPedido, setErroPedido] = React.useState<string | null>(null);
   const { itens, adicionar, diminuir, remover, limpar, confirmarPedido, setPedidoId } =
     useCarrinho();
 
@@ -25,18 +27,24 @@ export default function Carrinho() {
   );
 
   async function finalizar() {
+    if (enviando) return;
+
     if (itens.length === 0) {
       Alert.alert("Carrinho vazio", "Adicione produtos antes de continuar.");
       return;
     }
-  
+
+    setEnviando(true);
+    setErroPedido(null);
+
     try {
       const itensPedido = itens.map((item) => ({
         produto_id: item.produto.id,
         quantidade: item.quantidade,
       }));
   
-      const pedidoId = await criarPedido(itensPedido);
+      // Envia ao Supabase (se configurado) e grava no SQLite local.
+      const pedidoId = await enviarPedido(itensPedido);
       setPedidoId(pedidoId);
   
       confirmarPedido();
@@ -48,11 +56,15 @@ export default function Carrinho() {
       );
     } catch (error) {
       console.error("Erro ao salvar pedido:", error);
-  
-      Alert.alert(
-        "Erro",
-        "Não foi possível salvar seu pedido. Tente novamente."
-      );
+
+      const mensagem =
+        error instanceof Error
+          ? error.message
+          : "Não foi possível salvar seu pedido. Tente novamente.";
+      setErroPedido(mensagem);
+      Alert.alert("Erro", mensagem);
+    } finally {
+      setEnviando(false);
     }
   }
   
@@ -150,12 +162,17 @@ export default function Carrinho() {
              </Text>
             </TouchableOpacity>
 
+            {erroPedido && (
+              <Text style={styles.erroPedido}>{erroPedido}</Text>
+            )}
+
             <TouchableOpacity
-              style={styles.botaoFinalizar}
+              style={[styles.botaoFinalizar, enviando && { opacity: 0.6 }]}
               onPress={finalizar}
+              disabled={enviando}
             >
               <Text style={styles.textoFinalizar}>
-                Continuar pedido
+                {enviando ? "Enviando pedido..." : "Continuar pedido"}
               </Text>
             </TouchableOpacity>
           </View>
@@ -208,6 +225,12 @@ export default function Carrinho() {
 }
 
 const styles = StyleSheet.create({
+  erroPedido: {
+    color: "#B42318",
+    marginTop: 8,
+    textAlign: "center",
+  },
+
   container: {
     flex: 1,
     backgroundColor: "#F7F5ED",

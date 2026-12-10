@@ -1,13 +1,6 @@
 import React, { createContext, useContext, useState } from "react";
 
-type Produto = {
-  id: number;
-  nome: string;
-  descricao: string;
-  categoria: string;
-  imagem: string;
-  disponivel: boolean;
-};
+import type { Produto } from "@/lib/menu";
 
 type ItemCarrinho = {
   produto: Produto;

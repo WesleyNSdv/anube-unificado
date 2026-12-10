@@ -54,3 +54,16 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Integração com Supabase
+
+O cliente está em `src/lib/supabase.ts`. O cardápio lê a tabela `Produtos`, e o envio do carrinho chama a função `public.criar_pedido`, que valida disponibilidade e quantidades e grava o pedido e seus itens em uma transação.
+
+Para usar o Supabase, copie `.env.example` para `.env` e preencha a chave. Sem `.env`, o app funciona apenas com o banco SQLite local (`anube.db`).
+
+## Origem do projeto
+
+Este repositório une dois desenvolvimentos paralelos do app Ànube, preservando o histórico git de ambos:
+
+- [i91fontzzb/anube](https://github.com/i91fontzzb/anube): cardápio com fotos, carrinho, confirmação e gerenciamento de pedidos.
+- [lobodylan714/-nube](https://github.com/lobodylan714/-nube): integração com Supabase, CRUD de pedidos, relatórios (resumo por categoria e JOIN) e tema claro/escuro.

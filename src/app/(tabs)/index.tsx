@@ -1,46 +1,103 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  TouchableOpacity,
+  ActivityIndicator,
+  Image,
   ScrollView,
   StyleSheet,
-  Image,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 import { router } from "expo-router";
-import { produtos } from "../../data/produtos";
-import { useCarrinho } from "../../context/CarrinhoContext";
+
+import { ThemeToggle } from "@/components/theme-toggle";
+import { AppPalette, type ThemeMode } from "@/constants/theme";
+import { useCarrinho } from "@/context/CarrinhoContext";
+import { useAppTheme } from "@/hooks/use-app-theme";
+import { carregarProdutos, type Produto } from "@/lib/menu";
 
 export default function Cardapio() {
-  const [categoriaSelecionada, setCategoriaSelecionada] =
-    useState("Todos");
+  const { mode } = useAppTheme();
+  const palette = AppPalette[mode];
+  const styles = useMemo(() => createStyles(mode), [mode]);
+
+  const [categoriaSelecionada, setCategoriaSelecionada] = useState("Todos");
+  const [busca, setBusca] = useState("");
+  const [produtos, setProdutos] = useState<Produto[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erroCardapio, setErroCardapio] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
 
   const { adicionar, itens } = useCarrinho();
 
+  useEffect(() => {
+    let ativo = true;
+
+    carregarProdutos()
+      .then((dados) => {
+        if (ativo) setProdutos(dados);
+      })
+      .catch((erro: unknown) => {
+        if (ativo) {
+          setErroCardapio(
+            erro instanceof Error
+              ? erro.message
+              : "Não foi possível carregar o cardápio.",
+          );
+        }
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [tentativa]);
+
+  function tentarNovamente() {
+    setCarregando(true);
+    setErroCardapio(null);
+    setTentativa((valor) => valor + 1);
+  }
+
   const categorias = [
     "Todos",
-    "Frutas",
-    "Bebidas",
-    "Refeições",
+    ...new Set(produtos.map((produto) => produto.categoria)),
   ];
 
-  const produtosFiltrados = produtos.filter((produto) => {
-    return (
-      categoriaSelecionada === "Todos" ||
-      produto.categoria === categoriaSelecionada
-    );
-  });
+  const textoBusca = busca.trim().toLocaleLowerCase("pt-BR");
+  const produtosFiltrados = produtos.filter(
+    (produto) =>
+      textoBusca === "" ||
+      produto.nome.toLocaleLowerCase("pt-BR").includes(textoBusca) ||
+      produto.categoria.toLocaleLowerCase("pt-BR").includes(textoBusca),
+  );
 
   const quantidadeCarrinho = itens.reduce(
     (total, item) => total + item.quantidade,
-    0
+    0,
   );
 
   return (
     <View style={styles.container}>
-      <Text style={styles.titulo}>Ànube</Text>
-      <Text style={styles.subtitulo}>Cardápio</Text>
+      <View style={styles.cabecalho}>
+        <View>
+          <Text style={styles.titulo}>Ànube</Text>
+          <Text style={styles.subtitulo}>Cardápio</Text>
+        </View>
+        <ThemeToggle />
+      </View>
+
+      <TextInput
+        value={busca}
+        onChangeText={setBusca}
+        placeholder="Buscar produto ou categoria"
+        placeholderTextColor={palette.mutedText}
+        style={styles.busca}
+      />
 
       {/* Categorias */}
       <ScrollView
@@ -53,8 +110,7 @@ export default function Cardapio() {
             key={categoria}
             style={[
               styles.botaoCategoria,
-              categoriaSelecionada === categoria &&
-                styles.categoriaSelecionada,
+              categoriaSelecionada === categoria && styles.categoriaSelecionada,
             ]}
             onPress={() => setCategoriaSelecionada(categoria)}
           >
@@ -72,69 +128,79 @@ export default function Cardapio() {
       </ScrollView>
 
       {/* Produtos */}
-      <ScrollView style={styles.listaProdutos}>
-  {categorias.slice(1).map((categoria) => {
-    const produtosDaCategoria = produtos.filter(
-      (produto) => produto.categoria === categoria
-    );
+      {carregando ? (
+        <View style={styles.feedback}>
+          <ActivityIndicator size="large" color={palette.successText} />
+          <Text style={styles.textoFeedback}>Carregando cardápio...</Text>
+        </View>
+      ) : erroCardapio ? (
+        <View style={styles.feedback}>
+          <Text style={styles.textoErro}>{erroCardapio}</Text>
+          <TouchableOpacity style={styles.botaoAdicionar} onPress={tentarNovamente}>
+            <Text style={styles.textoBotao}>Tentar novamente</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView style={styles.listaProdutos}>
+          {categorias.slice(1).map((categoria) => {
+            if (
+              categoriaSelecionada !== "Todos" &&
+              categoriaSelecionada !== categoria
+            ) {
+              return null;
+            }
 
-    if (
-      categoriaSelecionada !== "Todos" &&
-      categoriaSelecionada !== categoria
-    ) {
-      return null;
-    }
+            const produtosDaCategoria = produtosFiltrados.filter(
+              (produto) => produto.categoria === categoria,
+            );
 
-    return (
-      <View key={categoria} style={styles.secaoCategoria}>
-        <Text style={styles.tituloCategoria}>
-          {categoria}
-        </Text>
+            if (produtosDaCategoria.length === 0) return null;
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-        >
-          {produtosDaCategoria.map((produto) => (
-            <View key={produto.id} style={styles.cardGrade}>
-              {typeof produto.imagem === "string" ? (
-            <Text style={styles.emojiGrade}>
-              {produto.imagem}
-            </Text>
-          ) : (
-          <Image
-            source={produto.imagem}
-            style={styles.imagemProduto}
-            resizeMode="cover"
-            />
+            return (
+              <View key={categoria} style={styles.secaoCategoria}>
+                <Text style={styles.tituloCategoria}>{categoria}</Text>
+
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {produtosDaCategoria.map((produto) => (
+                    <View key={produto.id} style={styles.cardGrade}>
+                      {typeof produto.imagem === "string" ? (
+                        <Text style={styles.emojiGrade}>{produto.imagem}</Text>
+                      ) : (
+                        <Image
+                          source={produto.imagem}
+                          style={styles.imagemProduto}
+                          resizeMode="cover"
+                        />
+                      )}
+
+                      <Text style={styles.nomeProduto}>{produto.nome}</Text>
+
+                      <Text style={styles.descricao}>{produto.descricao}</Text>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.botaoAdicionar,
+                          !produto.disponivel && styles.botaoIndisponivel,
+                        ]}
+                        onPress={() => adicionar(produto)}
+                        disabled={!produto.disponivel}
+                      >
+                        <Text style={styles.textoBotao}>
+                          {produto.disponivel ? "+ Adicionar" : "Indisponível"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </ScrollView>
+              </View>
+            );
+          })}
+
+          {produtosFiltrados.length === 0 && (
+            <Text style={styles.textoFeedback}>Nenhum produto encontrado.</Text>
           )}
-
-              <Text style={styles.nomeProduto}>
-                {produto.nome}
-              </Text>
-
-              <Text style={styles.descricao}>
-                {produto.descricao}
-              </Text>
-
-              <TouchableOpacity
-                style={styles.botaoAdicionar}
-                onPress={() => adicionar(produto)}
-                disabled={!produto.disponivel}
-              >
-                <Text style={styles.textoBotao}>
-                  {produto.disponivel
-                    ? "+ Adicionar"
-                    : "Indisponível"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ))}
         </ScrollView>
-      </View>
-    );
-  })}
-</ScrollView>
+      )}
 
       {/* Botão do carrinho */}
       <TouchableOpacity
@@ -144,196 +210,225 @@ export default function Cardapio() {
         <Text style={styles.textoCarrinho}>
           🛒 Carrinho ({quantidadeCarrinho})
         </Text>
+      </TouchableOpacity>
+
+      {/* Gerenciamento e relatórios */}
+      <View style={styles.linhaBotoes}>
+        <TouchableOpacity
+          style={styles.botaoSecundario}
+          onPress={() => router.push("/pedidos")}
+        >
+          <Text style={styles.textoBotaoSecundario}>📋 Pedidos</Text>
         </TouchableOpacity>
 
-{/* Botão de pedidos */}
-<TouchableOpacity
-  style={styles.botaoPedidos}
-  onPress={() => router.push("/pedidos")}
->
-  <Text style={styles.textoBotaoPedidos}>
-    📋 Gerenciar pedidos
-  </Text>
-</TouchableOpacity>
-</View>
-);
+        <TouchableOpacity
+          style={styles.botaoSecundario}
+          onPress={() => router.push("/relatorio")}
+        >
+          <Text style={styles.textoBotaoSecundario}>📊 Resumo</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.botaoSecundario}
+          onPress={() => router.push("/join")}
+        >
+          <Text style={styles.textoBotaoSecundario}>🔗 Relatório</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F7F5ED",
-    padding: 20,
-  },
+function createStyles(mode: ThemeMode) {
+  const palette = AppPalette[mode];
+  const destaque = mode === "dark" ? "#8DD5A6" : "#315C4B";
 
-  titulo: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#315C4B",
-  },
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: mode === "dark" ? palette.background : "#F7F5ED",
+      padding: 20,
+    },
 
-  subtitulo: {
-    fontSize: 20,
-    marginBottom: 18,
-    color: "#68766B",
-  },
+    cabecalho: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+    },
 
-  listaCategorias: {
-    maxHeight: 55,
-    marginBottom: 18,
-  },
+    titulo: {
+      fontSize: 32,
+      fontWeight: "bold",
+      color: destaque,
+    },
 
-  botaoCategoria: {
-    backgroundColor: "#E8E9DF",
-    paddingVertical: 10,
-    paddingHorizontal: 17,
-    borderRadius: 20,
-    marginRight: 10,
-    alignSelf: "flex-start",
-  },
+    subtitulo: {
+      fontSize: 20,
+      marginBottom: 14,
+      color: palette.mutedText,
+    },
 
-  categoriaSelecionada: {
-    backgroundColor: "#315C4B",
-  },
+    busca: {
+      backgroundColor: palette.input,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      fontSize: 15,
+      color: palette.text,
+      marginBottom: 14,
+    },
 
-  textoCategoria: {
-    color: "#315C4B",
-    fontWeight: "bold",
-  },
+    listaCategorias: {
+      maxHeight: 55,
+      marginBottom: 18,
+    },
 
-  textoCategoriaSelecionada: {
-    color: "#FFFFFF",
-  },
+    botaoCategoria: {
+      backgroundColor: palette.subtleSurface,
+      paddingVertical: 10,
+      paddingHorizontal: 17,
+      borderRadius: 20,
+      marginRight: 10,
+      alignSelf: "flex-start",
+    },
 
-  listaProdutos: {
-    flex: 1,
-  },
+    categoriaSelecionada: {
+      backgroundColor: "#315C4B",
+    },
 
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 15,
-    marginBottom: 14,
-    width: "48%",
-    alignItems: "center",
-    elevation: 3,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
-  },
+    textoCategoria: {
+      color: destaque,
+      fontWeight: "bold",
+    },
 
-  emoji: {
-    fontSize: 55,
-    marginBottom: 10,
-  },
+    textoCategoriaSelecionada: {
+      color: "#FFFFFF",
+    },
 
-  informacoes: {
-    width: "100%",
-    alignItems: "center",
-  },
+    listaProdutos: {
+      flex: 1,
+    },
 
-  nomeProduto: {
-    fontSize: 17,
-    fontWeight: "bold",
-    color: "#315C4B",
-    textAlign: "center",
-  },
+    feedback: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+    },
 
-  descricao: {
-    color: "#777D75",
-    marginVertical: 5,
-    textAlign: "center",
-  },
+    textoFeedback: {
+      color: palette.mutedText,
+      textAlign: "center",
+    },
 
-  preco: {
-    fontSize: 16,
-    color: "#315C4B",
-    fontWeight: "bold",
-  },
+    textoErro: {
+      color: "#B42318",
+      textAlign: "center",
+    },
 
-  botaoAdicionar: {
-    backgroundColor: "#315C4B",
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-    marginTop: 10,
-    alignSelf: "center",
-  },
+    secaoCategoria: {
+      marginBottom: 25,
+    },
 
-  textoBotao: {
-    fontWeight: "bold",
-    color: "#FFFFFF",
-  },
+    tituloCategoria: {
+      fontSize: 22,
+      fontWeight: "bold",
+      color: destaque,
+      marginBottom: 14,
+    },
 
-  botaoCarrinho: {
-    backgroundColor: "#315C4B",
-    padding: 16,
-    borderRadius: 14,
-    alignItems: "center",
-    marginTop: 10,
-  },
+    cardGrade: {
+      backgroundColor: palette.surface,
+      width: 170,
+      borderRadius: 16,
+      padding: 12,
+      marginRight: 12,
+      marginBottom: 14,
+      alignItems: "center",
+      elevation: 3,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.08,
+      shadowRadius: 5,
+    },
 
-  textoCarrinho: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
-    fontSize: 17,
-  },
+    emojiGrade: {
+      fontSize: 55,
+      marginBottom: 10,
+    },
 
-  gradeProdutos: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    paddingBottom: 10,
-  },
+    imagemProduto: {
+      width: "100%",
+      height: 110,
+      borderRadius: 12,
+      marginBottom: 10,
+    },
 
-  secaoCategoria: {
-    marginBottom: 25,
-  },
+    nomeProduto: {
+      fontSize: 17,
+      fontWeight: "bold",
+      color: destaque,
+      textAlign: "center",
+    },
 
-  tituloCategoria: {
-    fontSize: 22,
-    fontWeight: "bold",
-    color: "#315C4B",
-    marginBottom: 14,
-  },
+    descricao: {
+      color: palette.mutedText,
+      marginVertical: 5,
+      textAlign: "center",
+    },
 
-  cardGrade: {
-    backgroundColor: "#FFFFFF",
-    width: "31%",
-    borderRadius: 16,
-    padding: 12,
-    marginBottom: 14,
-    alignItems: "center",
-    elevation: 3,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
-  },
+    botaoAdicionar: {
+      backgroundColor: "#315C4B",
+      paddingVertical: 10,
+      paddingHorizontal: 18,
+      borderRadius: 10,
+      marginTop: 10,
+      alignSelf: "center",
+    },
 
-  emojiGrade: {
-    fontSize: 55,
-    marginBottom: 10,
-  },
+    botaoIndisponivel: {
+      backgroundColor: "#9AA39D",
+    },
 
-  imagemProduto: {
-    width: "100%",
-    height: 110,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  botaoPedidos: {
-    backgroundColor: "#E8E9DF",
-    padding: 15,
-    borderRadius: 14,
-    alignItems: "center",
-    marginTop: 10,
-  },
-  
-  textoBotaoPedidos: {
-    color: "#315C4B",
-    fontWeight: "bold",
-    fontSize: 16,
-  },
-});
+    textoBotao: {
+      fontWeight: "bold",
+      color: "#FFFFFF",
+    },
+
+    botaoCarrinho: {
+      backgroundColor: "#315C4B",
+      padding: 16,
+      borderRadius: 14,
+      alignItems: "center",
+      marginTop: 10,
+    },
+
+    textoCarrinho: {
+      color: "#FFFFFF",
+      fontWeight: "bold",
+      fontSize: 17,
+    },
+
+    linhaBotoes: {
+      flexDirection: "row",
+      gap: 10,
+      marginTop: 10,
+    },
+
+    botaoSecundario: {
+      flex: 1,
+      backgroundColor: palette.subtleSurface,
+      padding: 14,
+      borderRadius: 14,
+      alignItems: "center",
+    },
+
+    textoBotaoSecundario: {
+      color: destaque,
+      fontWeight: "bold",
+      fontSize: 15,
+    },
+  });
+}
