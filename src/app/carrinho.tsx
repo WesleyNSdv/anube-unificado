@@ -12,10 +12,11 @@ import {
 
 import { router } from "expo-router";
 import { useCarrinho } from "../context/CarrinhoContext";
+import { criarPedido } from "@/database/banco";
 
 export default function Carrinho() {
     const [confirmarLimpeza, setConfirmarLimpeza] = React.useState(false);
-  const { itens, adicionar, diminuir, remover, limpar, confirmarPedido } =
+  const { itens, adicionar, diminuir, remover, limpar, confirmarPedido, setPedidoId } =
     useCarrinho();
 
   const quantidadeTotal = itens.reduce(
@@ -23,21 +24,38 @@ export default function Carrinho() {
     0
   );
 
-  function finalizar() {
+  async function finalizar() {
     if (itens.length === 0) {
       Alert.alert("Carrinho vazio", "Adicione produtos antes de continuar.");
       return;
     }
-
-    confirmarPedido();
-    router.push("/pedido-confirmado");
-
-    Alert.alert(
-      "Pedido",
-      "O carrinho está pronto para seguir para a confirmação do pedido."
-    );
+  
+    try {
+      const itensPedido = itens.map((item) => ({
+        produto_id: item.produto.id,
+        quantidade: item.quantidade,
+      }));
+  
+      const pedidoId = await criarPedido(itensPedido);
+      setPedidoId(pedidoId);
+  
+      confirmarPedido();
+      router.push("/pedido-confirmado");
+  
+      Alert.alert(
+        "Pedido registrado",
+        `Seu pedido nº ${pedidoId} foi salvo com sucesso!`
+      );
+    } catch (error) {
+      console.error("Erro ao salvar pedido:", error);
+  
+      Alert.alert(
+        "Erro",
+        "Não foi possível salvar seu pedido. Tente novamente."
+      );
+    }
   }
-
+  
   return (
     <View style={styles.container}>
       <Text style={styles.titulo}>Meu Carrinho 🛒</Text>

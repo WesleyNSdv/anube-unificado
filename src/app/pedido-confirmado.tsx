@@ -12,7 +12,7 @@ import { router } from "expo-router";
 import { useCarrinho } from "../context/CarrinhoContext";
 
 export default function PedidoConfirmado() {
-  const { pedidoConfirmado } = useCarrinho();
+  const { pedidoConfirmado, pedidoId } = useCarrinho();
 
   return (
     <View style={styles.container}>
@@ -24,6 +24,10 @@ export default function PedidoConfirmado() {
 
       <Text style={styles.subtitulo}>
         Sua seleção foi registrada com sucesso.
+      </Text>
+
+      <Text style={styles.quantidade}>
+      Número do pedido: #{pedidoId ?? "Não informado"}
       </Text>
 
       <Text style={styles.tituloLista}>

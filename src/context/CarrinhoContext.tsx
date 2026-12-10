@@ -22,6 +22,8 @@ type CarrinhoContextType = {
   remover: (id: number) => void;
   limpar: () => void;
   confirmarPedido: () => void;
+  pedidoId: number | null;
+  setPedidoId: (id: number) => void;
 };
 
 const CarrinhoContext = createContext<CarrinhoContextType | undefined>(
@@ -36,6 +38,8 @@ export function CarrinhoProvider({
   const [itens, setItens] = useState<ItemCarrinho[]>([]);
   const [pedidoConfirmado, setPedidoConfirmado] =
     useState<ItemCarrinho[] | null>(null);
+
+    const [pedidoId, setPedidoId] = useState<number | null>(null);
 
   function adicionar(produto: Produto) {
     setItens((listaAtual) => {
@@ -97,6 +101,8 @@ export function CarrinhoProvider({
         remover,
         limpar,
         confirmarPedido,
+        pedidoId,
+        setPedidoId,
       }}
     >
       {children}

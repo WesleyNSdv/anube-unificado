@@ -144,9 +144,19 @@ export default function Cardapio() {
         <Text style={styles.textoCarrinho}>
           🛒 Carrinho ({quantidadeCarrinho})
         </Text>
-      </TouchableOpacity>
-    </View>
-  );
+        </TouchableOpacity>
+
+{/* Botão de pedidos */}
+<TouchableOpacity
+  style={styles.botaoPedidos}
+  onPress={() => router.push("/pedidos")}
+>
+  <Text style={styles.textoBotaoPedidos}>
+    📋 Gerenciar pedidos
+  </Text>
+</TouchableOpacity>
+</View>
+);
 }
 
 const styles = StyleSheet.create({
@@ -312,5 +322,18 @@ const styles = StyleSheet.create({
     height: 110,
     borderRadius: 12,
     marginBottom: 10,
+  },
+  botaoPedidos: {
+    backgroundColor: "#E8E9DF",
+    padding: 15,
+    borderRadius: 14,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  
+  textoBotaoPedidos: {
+    color: "#315C4B",
+    fontWeight: "bold",
+    fontSize: 16,
   },
 });
